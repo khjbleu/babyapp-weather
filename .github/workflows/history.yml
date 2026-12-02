@@ -1,0 +1,41 @@
+# 기상청 ASOS 일자료 → data 브랜치 history/<지역 코드>/<연도>.json
+# 매일 낮 12:40(KST)에 지난 7일을 다시 받고(늦게 들어온 자료 반영),
+# 처음 한 번은 Actions 탭에서 "지난 날씨 받기"를 직접 실행해 days=400 으로 지난 1년을 채운다.
+name: 지난 날씨 받기
+on:
+  schedule:
+    - cron: '40 3 * * *' # UTC 03:40 = KST 12:40
+  workflow_dispatch:
+    inputs:
+      days:
+        description: '어제부터 거슬러 받을 일수 (처음 채울 때 400)'
+        required: true
+        default: '400'
+concurrency:
+  group: data-branch
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: data 브랜치 가져오기
+        run: bash scripts/checkout-data.sh
+        env:
+          TOKEN: ${{ github.token }}
+      - name: 지난 날씨 받기
+        run: npm run history -- "${{ github.event.inputs.days || '7' }}"
+        env:
+          KMA_SERVICE_KEY: ${{ secrets.KMA_SERVICE_KEY }}
+          SITE_DIR: site
+      - name: 올리기
+        if: always()
+        run: bash scripts/push-data.sh "지난 날씨 $(TZ=Asia/Seoul date '+%Y-%m-%d')"

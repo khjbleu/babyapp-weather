@@ -1,0 +1,188 @@
+// GitHub Actions 에서 도는 작업. 결과는 siteDir(Pages 로 공개되는 data 브랜치)에 JSON 으로 쓴다.
+import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { asosToDay, fetchAsosDays } from './asos';
+import { dayFromItems, fetchKmaItems, type KmaItem, latestBase, morningBase } from './kma';
+import type { RegionInfo } from './regions';
+import { addDays, kstParts } from './time';
+import type { DayWeather, FetchFn, ForecastFile, HistoryFile } from './types';
+
+export interface JobDeps {
+  fetchFn: FetchFn;
+  serviceKey: string;
+  regions: RegionInfo[];
+  siteDir: string;
+  now: Date;
+  concurrency?: number;
+  log?: (msg: string) => void;
+}
+
+function readJson<T>(path: string): T | null {
+  try {
+    return existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeJson(path: string, value: unknown): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `${JSON.stringify(value)}\n`);
+}
+
+/** 동시에 [n]개씩. */
+async function pool<T>(items: T[], n: number, work: (item: T) => Promise<void>): Promise<void> {
+  let i = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(n, items.length) }, async () => {
+      while (i < items.length) await work(items[i++]);
+    }),
+  );
+}
+
+type StoredForecast = ForecastFile & { today_base?: string };
+
+export interface ForecastReport {
+  grids: number;
+  ok: number;
+  failed: number;
+  calls: number;
+  errors: string[];
+}
+
+/**
+ * 예보: 격자마다 오늘(아침 발표, 하루 한 번)과 내일(최신 발표)을 받아 지역별 파일로 쓴다.
+ * 실패한 격자는 이전 파일을 그대로 둔다.
+ */
+export async function runForecast(d: JobDeps): Promise<ForecastReport> {
+  const today = kstParts(d.now).date;
+  const tomorrow = addDays(today, 1);
+  const morning = morningBase(d.now);
+  const latest = latestBase(d.now);
+  const morningKey = `${morning.baseDate} ${morning.baseTime}`;
+  const sameBase = morningKey === `${latest.baseDate} ${latest.baseTime}`;
+
+  const byGrid = new Map<string, RegionInfo[]>();
+  for (const r of d.regions) {
+    const k = `${r.nx},${r.ny}`;
+    byGrid.set(k, [...(byGrid.get(k) ?? []), r]);
+  }
+  const report: ForecastReport = { grids: byGrid.size, ok: 0, failed: 0, calls: 0, errors: [] };
+
+  await pool([...byGrid.values()], d.concurrency ?? 4, async (group) => {
+    const g = { nx: group[0].nx, ny: group[0].ny };
+    const prev = readJson<StoredForecast>(`${d.siteDir}/forecast/${group[0].code}.json`);
+    try {
+      let todayDay: DayWeather | null = null;
+      let todayBase = morningKey;
+      let morningItems: KmaItem[] | null = null;
+      if (prev?.today?.date === today && prev.today_base === morningKey) {
+        todayDay = prev.today; // 이미 오늘 아침 발표로 만들어 둠
+      } else {
+        report.calls++;
+        morningItems = await fetchKmaItems(d.fetchFn, d.serviceKey, g, morning);
+        todayDay = dayFromItems(morningItems, today);
+      }
+      let latestItems: KmaItem[];
+      if (sameBase && morningItems) {
+        latestItems = morningItems;
+      } else {
+        report.calls++;
+        latestItems = await fetchKmaItems(d.fetchFn, d.serviceKey, g, latest);
+      }
+      const tomorrowDay = dayFromItems(latestItems, tomorrow);
+      if (!todayDay) {
+        // 아침 발표가 비면 최신 발표의 남은 시간으로라도
+        todayDay = dayFromItems(latestItems, today) ?? (prev?.today?.date === today ? prev.today : null);
+        todayBase = '';
+      }
+      if (!todayDay || !tomorrowDay) throw new Error('incomplete forecast');
+      const updated_at = d.now.toISOString();
+      for (const r of group) {
+        const file: StoredForecast = { region: r.code, source: 'kma', today: todayDay, tomorrow: tomorrowDay, updated_at, today_base: todayBase };
+        writeJson(`${d.siteDir}/forecast/${r.code}.json`, file);
+      }
+      report.ok++;
+    } catch (e) {
+      report.failed++;
+      if (report.errors.length < 5) report.errors.push(`${g.nx},${g.ny}: ${(e as Error).message}`);
+    }
+  });
+  writeJson(`${d.siteDir}/status/forecast.json`, { at: d.now.toISOString(), ...report });
+  d.log?.(`forecast: ${report.ok}/${report.grids} ok, ${report.calls} calls, failed ${report.failed} ${report.errors.join(' | ')}`);
+  return report;
+}
+
+export interface HistoryReport {
+  stationsTried: number;
+  stationsFailed: number;
+  regionDays: number;
+  errors: string[];
+}
+
+/**
+ * 지난 날씨: 어제까지 [days]일을 관측소별로 한 번에 받아 지역별 연도 파일에 합친다.
+ * 가장 가까운 관측소에 그날 자료가 없으면 다음으로 가까운 관측소를 쓴다.
+ */
+export async function runHistory(d: JobDeps & { days: number }): Promise<HistoryReport> {
+  const end = addDays(kstParts(d.now).date, -1);
+  const start = addDays(end, -(d.days - 1));
+  const cache = new Map<number, Promise<Map<string, DayWeather>>>();
+  const report: HistoryReport = { stationsTried: 0, stationsFailed: 0, regionDays: 0, errors: [] };
+
+  const station = (id: number) => {
+    let p = cache.get(id);
+    if (!p) {
+      report.stationsTried++;
+      p = fetchAsosDays(d.fetchFn, d.serviceKey, id, start, end)
+        .then((items) => {
+          const m = new Map<string, DayWeather>();
+          for (const it of items) {
+            const day = asosToDay(it);
+            if (day) m.set(day.date, day);
+          }
+          return m;
+        })
+        .catch((e: Error) => {
+          report.stationsFailed++;
+          if (report.errors.length < 5) report.errors.push(`${id}: ${e.message}`);
+          return new Map<string, DayWeather>();
+        });
+      cache.set(id, p);
+    }
+    return p;
+  };
+
+  // 가장 가까운 관측소부터 미리 받는다.
+  await pool([...new Set(d.regions.map((r) => r.stations[0]))], d.concurrency ?? 3, async (id) => {
+    await station(id);
+  });
+
+  const dates: string[] = [];
+  for (let x = start; x <= end; x = addDays(x, 1)) dates.push(x);
+
+  for (const r of d.regions) {
+    const byYear = new Map<string, HistoryFile>();
+    for (const date of dates) {
+      let found: DayWeather | undefined;
+      for (const id of r.stations) {
+        found = (await station(id)).get(date);
+        if (found) break;
+      }
+      if (!found) continue;
+      const year = date.slice(0, 4);
+      if (!byYear.has(year)) {
+        byYear.set(year, readJson<HistoryFile>(`${d.siteDir}/history/${r.code}/${year}.json`) ?? {});
+      }
+      byYear.get(year)![date] = { ...found, source: 'asos' };
+      report.regionDays++;
+    }
+    for (const [year, file] of byYear) {
+      const sorted = Object.fromEntries(Object.entries(file).sort(([a], [b]) => a.localeCompare(b)));
+      writeJson(`${d.siteDir}/history/${r.code}/${year}.json`, sorted);
+    }
+  }
+  writeJson(`${d.siteDir}/status/history.json`, { at: d.now.toISOString(), start, end, ...report });
+  d.log?.(`history ${start}~${end}: ${report.regionDays} region-days, stations ${report.stationsTried} tried / ${report.stationsFailed} failed ${report.errors.join(' | ')}`);
+  return report;
+}
