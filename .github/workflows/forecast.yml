@@ -1,8 +1,10 @@
-# 기상청 단기예보 → data 브랜치 forecast/<지역 코드>.json (3시간마다, 발표 25분 뒤)
+# 기상청 단기예보 → data 브랜치 forecast/<지역 코드>.json
+# 1시간마다 확인하고, 새 발표(02·05·…·23시)가 나왔을 때만 기상청을 부른다.
+# GitHub 예약 실행이 밀리거나 건너뛰어도 1시간 안에 따라잡는다.
 name: 예보 받기
 on:
   schedule:
-    - cron: '25 2-23/3 * * *' # UTC 2,5,…,23시 = KST 11,14,…,08시 (발표 02·05·…·23시 직후)
+    - cron: '25 * * * *' # 매시 25분 (발표는 매 3시간 정각+10분쯤 나온다)
   workflow_dispatch:
 concurrency:
   group: data-branch

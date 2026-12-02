@@ -7,7 +7,7 @@
 
 | 경로 | 내용 | 갱신 |
 |---|---|---|
-| `forecast/<지역 코드>.json` | `{region, source, today, tomorrow, updated_at}` | 3시간마다 (기상청 발표 25분 뒤) |
+| `forecast/<지역 코드>.json` | `{region, source, today, tomorrow, updated_at}` | 1시간마다 확인, 새 발표(3시간마다)가 있을 때만 받음 |
 | `history/<지역 코드>/<연도>.json` | `{ "YYYY-MM-DD": {날씨}, … }` | 매일 12:40 KST, 지난 7일 |
 | `status/forecast.json`, `status/history.json` | 마지막 실행 결과(성공·실패 수) | 실행할 때마다 |
 

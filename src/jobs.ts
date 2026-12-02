@@ -40,11 +40,13 @@ async function pool<T>(items: T[], n: number, work: (item: T) => Promise<void>):
   );
 }
 
-type StoredForecast = ForecastFile & { today_base?: string };
+type StoredForecast = ForecastFile & { today_base?: string; tomorrow_base?: string };
 
 export interface ForecastReport {
   grids: number;
   ok: number;
+  /** 이미 최신 발표로 만들어 둬서 건너뛴 격자(1시간마다 확인할 때 대부분). */
+  skipped: number;
   failed: number;
   calls: number;
   errors: string[];
@@ -67,11 +69,17 @@ export async function runForecast(d: JobDeps): Promise<ForecastReport> {
     const k = `${r.nx},${r.ny}`;
     byGrid.set(k, [...(byGrid.get(k) ?? []), r]);
   }
-  const report: ForecastReport = { grids: byGrid.size, ok: 0, failed: 0, calls: 0, errors: [] };
+  const latestKey = `${latest.baseDate} ${latest.baseTime}`;
+  const report: ForecastReport = { grids: byGrid.size, ok: 0, skipped: 0, failed: 0, calls: 0, errors: [] };
 
   await pool([...byGrid.values()], d.concurrency ?? 4, async (group) => {
     const g = { nx: group[0].nx, ny: group[0].ny };
     const prev = readJson<StoredForecast>(`${d.siteDir}/forecast/${group[0].code}.json`);
+    // 새 발표가 없으면 부르지 않는다(1시간마다 확인해도 호출은 발표 때만).
+    if (prev?.today?.date === today && prev.today_base === morningKey && prev.tomorrow_base === latestKey) {
+      report.skipped++;
+      return;
+    }
     try {
       let todayDay: DayWeather | null = null;
       let todayBase = morningKey;
@@ -99,7 +107,15 @@ export async function runForecast(d: JobDeps): Promise<ForecastReport> {
       if (!todayDay || !tomorrowDay) throw new Error('incomplete forecast');
       const updated_at = d.now.toISOString();
       for (const r of group) {
-        const file: StoredForecast = { region: r.code, source: 'kma', today: todayDay, tomorrow: tomorrowDay, updated_at, today_base: todayBase };
+        const file: StoredForecast = {
+          region: r.code,
+          source: 'kma',
+          today: todayDay,
+          tomorrow: tomorrowDay,
+          updated_at,
+          today_base: todayBase,
+          tomorrow_base: latestKey,
+        };
         writeJson(`${d.siteDir}/forecast/${r.code}.json`, file);
       }
       report.ok++;
@@ -109,7 +125,9 @@ export async function runForecast(d: JobDeps): Promise<ForecastReport> {
     }
   });
   writeJson(`${d.siteDir}/status/forecast.json`, { at: d.now.toISOString(), ...report });
-  d.log?.(`forecast: ${report.ok}/${report.grids} ok, ${report.calls} calls, failed ${report.failed} ${report.errors.join(' | ')}`);
+  d.log?.(
+    `forecast: ${report.ok} new, ${report.skipped} up-to-date / ${report.grids}, ${report.calls} calls, failed ${report.failed} ${report.errors.join(' | ')}`,
+  );
   return report;
 }
 

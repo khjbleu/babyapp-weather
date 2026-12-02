@@ -19,7 +19,7 @@ const [cmd, arg] = process.argv.slice(2);
 if (cmd === 'forecast') {
   const r = await runForecast(base);
   // 절반 넘게 실패하면 Actions 를 빨갛게(키·서비스 문제 알림). 받은 만큼은 이미 썼다.
-  if (r.ok === 0 || r.failed > r.grids / 2) process.exit(1);
+  if (r.ok + r.skipped === 0 || r.failed > r.grids / 2) process.exit(1);
 } else if (cmd === 'history') {
   const days = Math.min(Math.max(Number(arg ?? 7) || 7, 1), 400);
   const r = await runHistory({ ...base, days });

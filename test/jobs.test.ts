@@ -89,6 +89,26 @@ describe('예보 작업', () => {
     expect(file2.today.condition).toBe('clear');
   });
 
+  it('1시간마다 확인: 새 발표가 없으면 기상청을 부르지 않고, 발표가 나오면 내일만 다시 받는다', async () => {
+    const site = mkdtempSync(join(tmpdir(), 'site-'));
+    const f = mock(() =>
+      kmaBody([
+        { date: '2026-12-02', tmn: -4, tmx: 5, sky: 1, pty: 0 },
+        { date: '2026-12-03', tmn: -2, tmx: 7, sky: 3, pty: 0 },
+      ]),
+    );
+    const grids = new Set(regions.map((x) => `${x.nx},${x.ny}`)).size;
+    await runForecast({ fetchFn: f, serviceKey: 'k', regions, siteDir: site, now: NOW }); // 10:30, 08시 발표
+    f.calls.length = 0;
+    const r1 = await runForecast({ fetchFn: f, serviceKey: 'k', regions, siteDir: site, now: new Date(NOW.getTime() + 3600_000) }); // 11:30, 11시 발표
+    expect(r1.calls).toBe(grids);
+    f.calls.length = 0;
+    const r2 = await runForecast({ fetchFn: f, serviceKey: 'k', regions, siteDir: site, now: new Date(NOW.getTime() + 2 * 3600_000) }); // 12:30, 새 발표 없음
+    expect(r2.calls).toBe(0);
+    expect(r2.skipped).toBe(grids);
+    // 하루 24번 확인해도 호출은 (발표 8번 + 아침 1번) × 격자
+  });
+
   it('기상청 오류면 그 격자의 이전 파일을 지우지 않고 실패로 센다', async () => {
     const site = mkdtempSync(join(tmpdir(), 'site-'));
     mkdirSync(join(site, 'forecast'), { recursive: true });
