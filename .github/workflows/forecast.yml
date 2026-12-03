@@ -4,7 +4,7 @@
 name: 예보 받기
 on:
   schedule:
-    - cron: '25 * * * *' # 매시 25분 (발표는 매 3시간 정각+10분쯤 나온다)
+    - cron: '23 * * * *' # 매시 23분 (발표는 매 3시간 정각+10분쯤 나온다)
   workflow_dispatch:
 concurrency:
   group: data-branch

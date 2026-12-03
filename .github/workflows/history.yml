@@ -1,10 +1,10 @@
 # 기상청 ASOS 일자료 → data 브랜치 history/<지역 코드>/<연도>.json
-# 매일 낮 12:40(KST)에 지난 7일을 다시 받고(늦게 들어온 자료 반영),
+# 매일 낮 12:37(KST)에 지난 7일을 다시 받고(늦게 들어온 자료 반영),
 # 처음 한 번은 Actions 탭에서 "지난 날씨 받기"를 직접 실행해 days=400 으로 지난 1년을 채운다.
 name: 지난 날씨 받기
 on:
   schedule:
-    - cron: '40 3 * * *' # UTC 03:40 = KST 12:40
+    - cron: '37 3 * * *' # UTC 03:37 = KST 12:37
   workflow_dispatch:
     inputs:
       days:
