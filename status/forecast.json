@@ -1,1 +1,1 @@
-{"at":"2026-12-07T04:23:23.505Z","grids":238,"ok":0,"skipped":238,"failed":0,"calls":0,"errors":[]}
+{"at":"2026-12-07T05:23:28.565Z","grids":238,"ok":223,"skipped":0,"failed":15,"calls":238,"errors":["62,126: kma: http 500","59,125: kma: http 500","90,92: kma: http 500","37,126: kma: http 500","60,121: kma: http 500"]}
