@@ -1,1 +1,1 @@
-{"at":"2026-12-06T23:23:30.373Z","grids":238,"ok":224,"skipped":0,"failed":14,"calls":238,"errors":["59,125: kma: resultCode 03 NO_DATA","60,126: kma: network TimeoutError","98,75: kma: network TimeoutError","102,83: kma: network TimeoutError","103,85: kma: non-json body (키 오류일 수 있음)"]}
+{"at":"2026-12-07T00:23:18.739Z","grids":238,"ok":14,"skipped":224,"failed":0,"calls":14,"errors":[]}
