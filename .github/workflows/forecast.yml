@@ -4,7 +4,7 @@
 name: 예보 받기
 on:
   schedule:
-    - cron: '23 * * * *' # 매시 23분 (발표는 매 3시간 정각+10분쯤 나온다)
+    - cron: '23 0-14,16-23 * * *' # 매시 23분, 한국 0시 23분(UTC 15시)만 뺌: 기상청이 자정쯤 응답 안 함 (발표는 매 3시간 정각+10분쯤 나온다)
   workflow_dispatch:
 concurrency:
   group: data-branch
