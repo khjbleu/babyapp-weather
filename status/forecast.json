@@ -1,1 +1,1 @@
-{"at":"2026-12-19T05:23:25.026Z","grids":238,"ok":161,"skipped":0,"failed":77,"calls":238,"errors":["60,126: kma: resultCode 03 NO_DATA","60,127: kma: resultCode 03 NO_DATA","61,126: kma: resultCode 03 NO_DATA","62,127: kma: resultCode 03 NO_DATA","61,127: kma: resultCode 03 NO_DATA"]}
+{"at":"2026-12-19T06:23:23.553Z","grids":238,"ok":22,"skipped":161,"failed":55,"calls":77,"errors":["60,127: kma: resultCode 03 NO_DATA","60,126: kma: resultCode 03 NO_DATA","61,129: kma: resultCode 03 NO_DATA","59,128: kma: resultCode 03 NO_DATA","61,126: kma: resultCode 03 NO_DATA"]}
