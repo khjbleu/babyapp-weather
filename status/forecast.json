@@ -1,1 +1,1 @@
-{"at":"2026-12-19T07:23:21.735Z","grids":238,"ok":15,"skipped":183,"failed":40,"calls":55,"errors":["60,127: kma: resultCode 03 NO_DATA","60,126: kma: resultCode 03 NO_DATA","61,126: kma: resultCode 03 NO_DATA","59,128: kma: resultCode 03 NO_DATA","59,127: kma: resultCode 03 NO_DATA"]}
+{"at":"2026-12-19T08:07:19.276Z","grids":238,"ok":0,"skipped":198,"failed":40,"calls":40,"errors":["60,127: kma: network TypeError","61,129: kma: network TypeError","61,126: kma: network TypeError","60,126: kma: network TypeError","59,128: kma: network TypeError"]}
