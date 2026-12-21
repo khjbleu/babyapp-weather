@@ -6,7 +6,8 @@ import { asosToDay } from '../src/asos';
 import { latestBase, morningBase } from '../src/kma';
 import { runForecast, runHistory } from '../src/jobs';
 import { buildRegions, loadRegions, type Station } from '../src/regions';
-import type { FetchFn } from '../src/types';
+import { type FetchFn, networkDetail } from '../src/types';
+import { NETWORK_BREAK_AFTER } from '../src/jobs';
 
 // 2026-12-02 10:30 KST
 const NOW = new Date('2026-12-02T01:30:00Z');
@@ -180,5 +181,74 @@ describe('실제 지역 목록', () => {
     // 3시간마다 8회 × 내일 + 하루 한 번 오늘
     expect(grids * 8 + grids).toBeLessThan(10000);
     console.log(`grids=${grids}, calls/day≈${grids * 9}`);
+  });
+});
+
+describe('연결 실패', () => {
+  // undici 가 연결 시간 초과 때 던지는 모양
+  const connectTimeout = () => {
+    const cause = Object.assign(new Error('Connect Timeout Error (attempted address: apis.data.go.kr:443, timeout: 10000ms)'), {
+      code: 'UND_ERR_CONNECT_TIMEOUT',
+    });
+    return Object.assign(new TypeError('fetch failed'), { cause });
+  };
+  const bigRegions = buildRegions(
+    Array.from({ length: 40 }, (_, i) => ({ code: String(1000 + i), name: `지역${i}`, lat: 33.5 + i * 0.1, lon: 126.5 + i * 0.05 })),
+    stations,
+  );
+
+  it('오류 원인 코드를 남기고, 주소의 인증키는 남기지 않는다', () => {
+    expect(networkDetail(connectTimeout())).toBe(
+      'TypeError UND_ERR_CONNECT_TIMEOUT (Connect Timeout Error (attempted address: apis.data.go.kr:443, timeout: 10000ms))',
+    );
+    const leaky = Object.assign(new TypeError('fetch failed'), { cause: new Error('bad https://x/y?serviceKey=SECRET') });
+    expect(networkDetail(leaky)).not.toContain('SECRET');
+    expect(networkDetail(new DOMException('timed out', 'TimeoutError'))).toBe('TimeoutError');
+  });
+
+  it('예보: 성공 없이 연결 실패가 이어지면 남은 격자를 부르지 않고 멈춘다', async () => {
+    const site = mkdtempSync(join(tmpdir(), 'site-'));
+    let calls = 0;
+    const f = (async () => {
+      calls++;
+      throw connectTimeout();
+    }) as FetchFn;
+    const r = await runForecast({ fetchFn: f, serviceKey: 'k', regions: bigRegions, siteDir: site, now: NOW });
+    expect(r.aborted).toBe(true);
+    expect(r.ok).toBe(0);
+    expect(r.failed).toBe(r.grids);
+    expect(calls).toBeLessThan(NETWORK_BREAK_AFTER + 4);
+    expect(r.errors[0]).toContain('UND_ERR_CONNECT_TIMEOUT');
+  });
+
+  it('예보: 한 번이라도 받았으면 띄엄띄엄 실패해도 끝까지 부른다', async () => {
+    const site = mkdtempSync(join(tmpdir(), 'site-'));
+    let n = 0;
+    const ok = mock(() => kmaBody([{ date: '2026-12-02', tmn: 1, tmx: 9, sky: 1, pty: 0 }, { date: '2026-12-03', tmn: 2, tmx: 8, sky: 3, pty: 0 }]));
+    const f = (async (u: string) => {
+      if (n++ < 2) return ok(u); // 첫 격자(아침·최신 발표 두 번)만 성공
+      throw connectTimeout();
+    }) as FetchFn;
+    const r = await runForecast({ fetchFn: f, serviceKey: 'k', regions: bigRegions, siteDir: site, now: NOW, concurrency: 1 });
+    expect(r.aborted).toBeUndefined();
+    expect(r.ok + r.failed).toBe(r.grids);
+  });
+
+  it('지난 날씨: 연결 실패가 이어지면 남은 관측소를 부르지 않는다', async () => {
+    const site = mkdtempSync(join(tmpdir(), 'site-'));
+    const many: Station[] = Array.from({ length: 30 }, (_, i) => [100 + i, `관측소${i}`, 33.5 + i * 0.15, 126.5 + i * 0.08]);
+    const rs = buildRegions(
+      many.map(([id, , lat, lon]) => ({ code: String(id), name: String(id), lat, lon })),
+      many,
+    );
+    let calls = 0;
+    const f = (async () => {
+      calls++;
+      throw connectTimeout();
+    }) as FetchFn;
+    const r = await runHistory({ fetchFn: f, serviceKey: 'k', regions: rs, siteDir: site, now: NOW, days: 3 });
+    expect(r.aborted).toBe(true);
+    expect(r.stationsFailed).toBe(r.stationsTried);
+    expect(calls).toBeLessThan(NETWORK_BREAK_AFTER + 3);
   });
 });

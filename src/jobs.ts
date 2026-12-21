@@ -5,7 +5,7 @@ import { asosToDay, fetchAsosDays } from './asos';
 import { dayFromItems, fetchKmaItems, type KmaItem, latestBase, morningBase } from './kma';
 import type { RegionInfo } from './regions';
 import { addDays, kstParts } from './time';
-import type { DayWeather, FetchFn, ForecastFile, HistoryFile } from './types';
+import { type DayWeather, type FetchFn, type ForecastFile, type HistoryFile, UpstreamError } from './types';
 
 export interface JobDeps {
   fetchFn: FetchFn;
@@ -30,14 +30,38 @@ function writeJson(path: string, value: unknown): void {
   writeFileSync(path, `${JSON.stringify(value)}\n`);
 }
 
-/** 동시에 [n]개씩. */
-async function pool<T>(items: T[], n: number, work: (item: T) => Promise<void>): Promise<void> {
+/** 동시에 [n]개씩. stop() 이 참이면 남은 일은 시작하지 않는다. */
+async function pool<T>(items: T[], n: number, work: (item: T) => Promise<void>, stop: () => boolean = () => false): Promise<void> {
   let i = 0;
   await Promise.all(
     Array.from({ length: Math.min(n, items.length) }, async () => {
-      while (i < items.length) await work(items[i++]);
+      while (i < items.length && !stop()) await work(items[i++]);
     }),
   );
+}
+
+/** 연결 실패가 한 번도 성공 없이 [limit]번 이어지면 끊는다(그 실행 서버에서 기상청에 닿지 않는 경우: 남은 호출도 다 10초씩 기다리다 실패). */
+export const NETWORK_BREAK_AFTER = 8;
+function breaker(limit = NETWORK_BREAK_AFTER) {
+  let streak = 0;
+  let succeeded = false;
+  let open = false;
+  return {
+    get open() {
+      return open;
+    },
+    ok() {
+      succeeded = true;
+      streak = 0;
+    },
+    fail(e: unknown) {
+      if (!(e instanceof UpstreamError && e.network)) {
+        streak = 0;
+        return;
+      }
+      if (!succeeded && ++streak >= limit) open = true;
+    },
+  };
 }
 
 type StoredForecast = ForecastFile & { today_base?: string; tomorrow_base?: string };
@@ -50,6 +74,8 @@ export interface ForecastReport {
   failed: number;
   calls: number;
   errors: string[];
+  /** 연결 실패가 이어져 남은 격자를 부르지 않고 멈췄다(멈춘 격자도 failed 에 센다). */
+  aborted?: boolean;
 }
 
 /**
@@ -71,6 +97,7 @@ export async function runForecast(d: JobDeps): Promise<ForecastReport> {
   }
   const latestKey = `${latest.baseDate} ${latest.baseTime}`;
   const report: ForecastReport = { grids: byGrid.size, ok: 0, skipped: 0, failed: 0, calls: 0, errors: [] };
+  const brk = breaker();
 
   await pool([...byGrid.values()], d.concurrency ?? 4, async (group) => {
     const g = { nx: group[0].nx, ny: group[0].ny };
@@ -119,11 +146,18 @@ export async function runForecast(d: JobDeps): Promise<ForecastReport> {
         writeJson(`${d.siteDir}/forecast/${r.code}.json`, file);
       }
       report.ok++;
+      brk.ok();
     } catch (e) {
       report.failed++;
+      brk.fail(e);
       if (report.errors.length < 5) report.errors.push(`${g.nx},${g.ny}: ${(e as Error).message}`);
     }
-  });
+  }, () => brk.open);
+  if (brk.open) {
+    report.aborted = true;
+    report.failed = report.grids - report.ok - report.skipped;
+    report.errors.push(`연결 실패 ${NETWORK_BREAK_AFTER}번 연속: 남은 격자는 부르지 않음`);
+  }
   writeJson(`${d.siteDir}/status/forecast.json`, { at: d.now.toISOString(), ...report });
   d.log?.(
     `forecast: ${report.ok} new, ${report.skipped} up-to-date / ${report.grids}, ${report.calls} calls, failed ${report.failed} ${report.errors.join(' | ')}`,
@@ -136,6 +170,8 @@ export interface HistoryReport {
   stationsFailed: number;
   regionDays: number;
   errors: string[];
+  /** 연결 실패가 이어져 남은 관측소를 부르지 않고 멈췄다. */
+  aborted?: boolean;
 }
 
 /**
@@ -147,9 +183,11 @@ export async function runHistory(d: JobDeps & { days: number }): Promise<History
   const start = addDays(end, -(d.days - 1));
   const cache = new Map<number, Promise<Map<string, DayWeather>>>();
   const report: HistoryReport = { stationsTried: 0, stationsFailed: 0, regionDays: 0, errors: [] };
+  const brk = breaker();
 
   const station = (id: number) => {
     let p = cache.get(id);
+    if (!p && brk.open) return Promise.resolve(new Map<string, DayWeather>());
     if (!p) {
       report.stationsTried++;
       p = fetchAsosDays(d.fetchFn, d.serviceKey, id, start, end)
@@ -159,10 +197,12 @@ export async function runHistory(d: JobDeps & { days: number }): Promise<History
             const day = asosToDay(it);
             if (day) m.set(day.date, day);
           }
+          brk.ok();
           return m;
         })
         .catch((e: Error) => {
           report.stationsFailed++;
+          brk.fail(e);
           if (report.errors.length < 5) report.errors.push(`${id}: ${e.message}`);
           return new Map<string, DayWeather>();
         });
@@ -174,7 +214,11 @@ export async function runHistory(d: JobDeps & { days: number }): Promise<History
   // 가장 가까운 관측소부터 미리 받는다.
   await pool([...new Set(d.regions.map((r) => r.stations[0]))], d.concurrency ?? 3, async (id) => {
     await station(id);
-  });
+  }, () => brk.open);
+  if (brk.open) {
+    report.aborted = true;
+    report.errors.push(`연결 실패 ${NETWORK_BREAK_AFTER}번 연속: 남은 관측소는 부르지 않음`);
+  }
 
   const dates: string[] = [];
   for (let x = start; x <= end; x = addDays(x, 1)) dates.push(x);

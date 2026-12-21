@@ -2,7 +2,7 @@
 import { kmaToCondition } from './mapping';
 import { buildDay } from './summary';
 import { addDays, compact, kstParts } from './time';
-import { type DayWeather, type FetchFn, type HourPoint, UpstreamError } from './types';
+import { type DayWeather, type FetchFn, type HourPoint, UpstreamError, networkDetail } from './types';
 
 export const KMA_URL = 'https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst';
 
@@ -54,7 +54,7 @@ export async function fetchKmaItems(
   try {
     res = await fetchFn(`${KMA_URL}?${params.toString()}`, { signal: AbortSignal.timeout(15000) });
   } catch (e) {
-    throw new UpstreamError('kma', `network ${(e as Error).name}`);
+    throw new UpstreamError('kma', `network ${networkDetail(e)}`, true);
   }
   if (!res.ok) throw new UpstreamError('kma', `http ${res.status}`);
   let body: unknown;

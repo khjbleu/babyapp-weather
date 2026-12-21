@@ -1,7 +1,7 @@
 // 기상청 지상(종관, ASOS) 일자료: 지난 날씨. 관측소별로 기간을 한 번에 받는다(전날까지 제공).
 import type { Condition } from './mapping';
 import { compact } from './time';
-import { type DayWeather, type FetchFn, UpstreamError } from './types';
+import { type DayWeather, type FetchFn, UpstreamError, networkDetail } from './types';
 
 export const ASOS_URL = 'https://apis.data.go.kr/1360000/AsosDalyInfoService/getWthrDataList';
 
@@ -36,7 +36,7 @@ export async function fetchAsosDays(
   try {
     res = await fetchFn(`${ASOS_URL}?${params.toString()}`, { signal: AbortSignal.timeout(20000) });
   } catch (e) {
-    throw new UpstreamError('asos', `network ${(e as Error).name}`);
+    throw new UpstreamError('asos', `network ${networkDetail(e)}`, true);
   }
   if (!res.ok) throw new UpstreamError('asos', `http ${res.status}`);
   let body: unknown;
