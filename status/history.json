@@ -1,1 +1,1 @@
-{"at":"2026-12-21T03:37:24.887Z","start":"2026-12-14","end":"2026-12-20","stationsTried":74,"stationsFailed":0,"regionDays":1764,"errors":[]}
+{"at":"2026-12-21T11:07:57.750Z","start":"2026-12-14","end":"2026-12-20","stationsTried":78,"stationsFailed":78,"regionDays":0,"errors":["108: asos: network TypeError","143: asos: network TypeError","159: asos: network TypeError","278: asos: network TypeError","201: asos: network TypeError"]}
