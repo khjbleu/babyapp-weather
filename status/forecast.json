@@ -1,1 +1,1 @@
-{"at":"2026-12-21T17:23:26.524Z","grids":238,"ok":0,"skipped":0,"failed":238,"calls":238,"errors":["60,127: kma: network TypeError","62,126: kma: network TypeError","61,126: kma: network TypeError","60,126: kma: network TypeError","61,127: kma: network TypeError"]}
+{"at":"2026-12-21T18:23:19.631Z","grids":238,"ok":222,"skipped":0,"failed":16,"calls":238,"errors":["61,130: kma: network TimeoutError","63,97: kma: network TimeoutError","61,77: kma: network TimeoutError","70,76: kma: network TimeoutError","52,61: kma: network TimeoutError"]}
