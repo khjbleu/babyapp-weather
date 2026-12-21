@@ -1,1 +1,1 @@
-{"at":"2026-12-21T19:23:22.967Z","grids":238,"ok":0,"skipped":238,"failed":0,"calls":0,"errors":[]}
+{"at":"2026-12-21T20:23:20.946Z","grids":238,"ok":218,"skipped":0,"failed":20,"calls":238,"errors":["63,126: kma: network TimeoutError","54,123: kma: network TimeoutError","61,120: kma: network TypeError","59,123: kma: network TimeoutError","56,125: kma: network TimeoutError"]}
