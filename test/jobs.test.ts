@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { asosToDay } from '../src/asos';
 import { latestBase, morningBase } from '../src/kma';
-import { runForecast, runHistory } from '../src/jobs';
+import { forecastOutcome, runForecast, runHistory } from '../src/jobs';
 import { buildRegions, loadRegions, type Station } from '../src/regions';
 import { type FetchFn, networkDetail } from '../src/types';
 import { NETWORK_BREAK_AFTER } from '../src/jobs';
@@ -219,6 +219,8 @@ describe('연결 실패', () => {
     expect(r.failed).toBe(r.grids);
     expect(calls).toBeLessThan(NETWORK_BREAK_AFTER + 4);
     expect(r.errors[0]).toContain('UND_ERR_CONNECT_TIMEOUT');
+    expect(forecastOutcome(r, true)).toBe('retry'); // 첫 서버: 새 서버에 넘김
+    expect(forecastOutcome(r, false)).toBe('fail'); // 새 서버에서도 안 되면 실패
   });
 
   it('예보: 한 번이라도 받았으면 띄엄띄엄 실패해도 끝까지 부른다', async () => {
@@ -232,6 +234,14 @@ describe('연결 실패', () => {
     const r = await runForecast({ fetchFn: f, serviceKey: 'k', regions: bigRegions, siteDir: site, now: NOW, concurrency: 1 });
     expect(r.aborted).toBeUndefined();
     expect(r.ok + r.failed).toBe(r.grids);
+  });
+
+  it('예보: 연결은 됐지만 기상청이 오류를 주면 새 서버에 넘기지 않고 바로 실패', async () => {
+    const site = mkdtempSync(join(tmpdir(), 'site-'));
+    const f = mock(() => kmaBody([], '30')); // 키 문제
+    const r = await runForecast({ fetchFn: f, serviceKey: 'bad', regions: bigRegions, siteDir: site, now: NOW });
+    expect(r.aborted).toBeUndefined();
+    expect(forecastOutcome(r, true)).toBe('fail');
   });
 
   it('지난 날씨: 연결 실패가 이어지면 남은 관측소를 부르지 않는다', async () => {

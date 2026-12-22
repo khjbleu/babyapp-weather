@@ -1,6 +1,7 @@
 # 기상청 단기예보 → data 브랜치 forecast/<지역 코드>.json
 # 1시간마다 확인하고, 새 발표(02·05·…·23시)가 나왔을 때만 기상청을 부른다.
 # GitHub 예약 실행이 밀리거나 건너뛰어도 1시간 안에 따라잡는다.
+# 배정된 실행 서버에서 기상청에 연결이 안 되면 새 서버(retry 작업)에서 한 번 더 받고, 그것도 안 될 때만 실패로 끝낸다.
 name: 예보 받기
 on:
   schedule:
@@ -13,6 +14,36 @@ permissions:
   contents: write
 jobs:
   forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      retry: ${{ steps.fetch.outputs.retry }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: data 브랜치 가져오기
+        run: bash scripts/checkout-data.sh
+        env:
+          TOKEN: ${{ github.token }}
+      - name: 예보 받기
+        id: fetch
+        run: npm run forecast
+        env:
+          KMA_SERVICE_KEY: ${{ secrets.KMA_SERVICE_KEY }}
+          SITE_DIR: site
+          HANDOFF: '1'
+      - name: 올리기
+        if: always() && steps.fetch.outputs.retry != 'true' # 새 서버에 넘길 땐 새로 받은 게 없다. retry 작업이 올린다.
+        run: bash scripts/push-data.sh "예보 $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M')"
+
+  # 작업(job)마다 새 서버를 받는다. forecast 가 끝난 뒤에만 돌아 data 브랜치에 겹쳐 쓰지 않는다.
+  retry:
+    needs: forecast
+    if: needs.forecast.outputs.retry == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

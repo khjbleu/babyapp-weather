@@ -165,6 +165,16 @@ export async function runForecast(d: JobDeps): Promise<ForecastReport> {
   return report;
 }
 
+/**
+ * 예보 회차를 어떻게 끝낼지.
+ * retry: 기상청에 한 번도 연결되지 않아 일찍 멈췄고, 새 실행 서버에 넘길 수 있다([handoff]).
+ * fail: 절반 넘게 실패(키·서비스 문제 알림). 받은 만큼은 이미 썼다.
+ */
+export function forecastOutcome(r: ForecastReport, handoff: boolean): 'ok' | 'retry' | 'fail' {
+  if (r.aborted && handoff) return 'retry';
+  return r.ok + r.skipped === 0 || r.failed > r.grids / 2 ? 'fail' : 'ok';
+}
+
 export interface HistoryReport {
   stationsTried: number;
   stationsFailed: number;

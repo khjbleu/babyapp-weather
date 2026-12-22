@@ -1,7 +1,8 @@
 // 사용: tsx scripts/run.ts forecast | history [일수]
 // 환경 변수: KMA_SERVICE_KEY(공공데이터포털 일반 인증키, Decoding), SITE_DIR(기본 site)
-import { writeFileSync, mkdirSync } from 'node:fs';
-import { runForecast, runHistory } from '../src/jobs';
+// HANDOFF=1(예보만): 기상청에 연결이 안 되면 실패로 끝내지 않고 GITHUB_OUTPUT 에 retry=true 를 남긴다.
+import { appendFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { forecastOutcome, runForecast, runHistory } from '../src/jobs';
 import { loadRegions } from '../src/regions';
 
 const key = process.env.KMA_SERVICE_KEY?.trim();
@@ -27,9 +28,13 @@ async function withRetry<R extends { aborted?: boolean }>(run: () => Promise<R>)
 
 const [cmd, arg] = process.argv.slice(2);
 if (cmd === 'forecast') {
-  const r = await withRetry(() => runForecast({ ...base, now: new Date() }));
-  // 절반 넘게 실패하면 Actions 를 빨갛게(키·서비스 문제 알림). 받은 만큼은 이미 썼다.
-  if (r.ok + r.skipped === 0 || r.failed > r.grids / 2) process.exit(1);
+  // 같은 서버에서 다시 해도 또 막혀서(2026-12-22~23 세 번 모두), 여기서 쉬지 않고 새 서버에 넘긴다(forecast.yml).
+  const output = process.env.GITHUB_OUTPUT;
+  const outcome = forecastOutcome(await runForecast({ ...base, now: new Date() }), process.env.HANDOFF === '1' && !!output);
+  if (outcome === 'retry') {
+    appendFileSync(output!, 'retry=true\n');
+    console.log('::warning::기상청에 연결되지 않아 새 서버에서 한 번 더 받습니다.');
+  } else if (outcome === 'fail') process.exit(1);
 } else if (cmd === 'history') {
   const days = Math.min(Math.max(Number(arg ?? 7) || 7, 1), 400);
   const r = await withRetry(() => runHistory({ ...base, now: new Date(), days }));
