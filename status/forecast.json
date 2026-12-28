@@ -1,1 +1,1 @@
-{"at":"2026-12-28T04:23:21.677Z","grids":238,"ok":0,"skipped":238,"failed":0,"calls":0,"errors":[]}
+{"at":"2026-12-28T05:23:20.596Z","grids":238,"ok":236,"skipped":0,"failed":2,"calls":238,"errors":["59,125: kma: resultCode 03 NO_DATA","58,126: kma: non-json body (키 오류일 수 있음)"]}
