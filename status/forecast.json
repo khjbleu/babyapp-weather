@@ -1,1 +1,1 @@
-{"at":"2026-12-30T10:23:25.107Z","grids":238,"ok":0,"skipped":238,"failed":0,"calls":0,"errors":[]}
+{"at":"2026-12-30T11:23:26.177Z","grids":238,"ok":236,"skipped":0,"failed":2,"calls":238,"errors":["51,77: kma: network TypeError UND_ERR_SOCKET (other side closed)","92,86: kma: network TypeError UND_ERR_SOCKET (other side closed)"]}
