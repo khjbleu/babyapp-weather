@@ -1,1 +1,1 @@
-{"at":"2026-12-30T20:24:35.361Z","grids":238,"ok":236,"skipped":0,"failed":2,"calls":238,"errors":["59,125: kma: resultCode 03 NO_DATA","62,80: kma: network TypeError UND_ERR_SOCKET (other side closed)"]}
+{"at":"2026-12-30T21:23:23.752Z","grids":238,"ok":1,"skipped":236,"failed":1,"calls":2,"errors":["59,125: kma: resultCode 03 NO_DATA"]}
