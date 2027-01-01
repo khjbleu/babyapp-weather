@@ -1,1 +1,1 @@
-{"at":"2027-01-01T18:23:43.840Z","grids":238,"ok":0,"skipped":237,"failed":1,"calls":1,"errors":["59,125: kma: network TypeError UND_ERR_CONNECT_TIMEOUT (Connect Timeout Error (attempted address: apis.data.go.kr:443, timeout: 10000ms))"]}
+{"at":"2027-01-01T19:23:17.396Z","grids":238,"ok":0,"skipped":237,"failed":1,"calls":1,"errors":["59,125: kma: resultCode 03 NO_DATA"]}
