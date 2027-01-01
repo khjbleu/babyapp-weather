@@ -1,1 +1,1 @@
-{"at":"2027-01-01T14:23:23.260Z","grids":238,"ok":238,"skipped":0,"failed":0,"calls":238,"errors":[]}
+{"at":"2027-01-01T16:23:19.944Z","grids":238,"ok":237,"skipped":0,"failed":1,"calls":238,"errors":["59,125: kma: resultCode 03 NO_DATA"]}
